@@ -37,8 +37,10 @@ public sealed record SingleFileBuild(
         var script = new StringBuilder();
         script.AppendLine("@echo off");
         script.AppendLine($"call {Quote(VcVars)} >nul || exit /b 1");
+        // /std:c++latest counts as C++23, as in the MSBuild rules
+        var options = Cpp2.VisualStudio.Cppfront.WithCppStandard(Options, IncludeDir, "23");
         script.AppendLine(string.Join(" ", new[] { Quote(Cppfront) }
-            .Concat(Options.Select(ToolRunner.Quote))
+            .Concat(options.Select(ToolRunner.Quote))
             .Concat([Quote(Source), "-output", Quote(GeneratedCode)])) + " || exit /b 1");
 
         var stdReference = "";

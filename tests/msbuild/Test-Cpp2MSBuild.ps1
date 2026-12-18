@@ -60,6 +60,14 @@ function Test-Program {
     Assert-True ($again.ExitCode -eq 0 -and $again.Output -notmatch [regex]::Escape($CppfrontPath)) "Doesn't run cppfront again for unchanged $Name"
 }
 
+# The project's language standard reaches cppfront: the generated code records it
+function Test-Standard {
+    $generated = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'plain') -Recurse -Filter *.cpp |
+        Where-Object FullName -like '*\cpp2\*'
+    $recorded = @($generated | Select-String -Pattern 'CPP2_TARGET_STD\s+(20|23)')
+    Assert-True ($recorded.Count -gt 0) 'Passes the language standard to cppfront'
+}
+
 function Test-Errors {
     $broken = Invoke-Build -Name 'broken'
     $source = Join-Path $PSScriptRoot 'broken\broken.cpp2'
@@ -70,6 +78,7 @@ function Test-Errors {
 Test-Program -Name 'plain' -Expected 'Hello from Cpp2, 42'
 Test-Program -Name 'modules' -Expected 'Hello from a Cpp2 module'
 Test-Program -Name 'pure' -Expected 'Hello from pure Cpp2'
+Test-Standard
 Test-Errors
 
 if ($script:failures) {

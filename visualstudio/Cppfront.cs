@@ -33,6 +33,19 @@ public static class Cppfront
         return ToolRunner.RunAsync(cppfront, arguments, Path.GetDirectoryName(output)!, Timeout, cancellationToken);
     }
 
+    /// <summary>
+    /// options, plus -cpp-std for standard when the cppfront that goes with
+    /// includeDir has that option (upstream's doesn't) and options don't set it.
+    /// </summary>
+    public static IReadOnlyList<string> WithCppStandard(IReadOnlyList<string> options, string includeDir, string standard)
+    {
+        var header = Path.Combine(includeDir, "cpp2util.h");
+        var supported = File.Exists(header) && File.ReadAllText(header).Contains("CPP2_TARGET_STD");
+        return supported && !options.Contains("-cpp-std")
+            ? [.. options, "-cpp-std", standard]
+            : options;
+    }
+
     /// <summary>Whether options make cppfront's output import std, so it needs the std module.</summary>
     public static bool ImportsStd(IReadOnlyList<string> options) =>
         options.Any(option => option is "-pure-cpp2" or "-p" or "-import-std" or "-im");

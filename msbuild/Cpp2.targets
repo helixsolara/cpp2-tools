@@ -12,8 +12,11 @@
        - a .h2 becomes a .h beside the generated code, where a .cpp2's
          #include "x.h2" finds it.
 
+     The project's C++ language standard is passed to cppfront as -cpp-std
+     (stdcpplatest counts as C++23), when the cppfront in use has the option.
+
      cppfront only runs for files changed since their last transpile, or when
-     cppfront itself changed. Its errors name the .cpp2 file, so they reach the
+     cppfront or the project file changed. Its errors name the .cpp2 file, so they reach the
      Error List; compiler errors point at .cpp2 lines through cppfront's #line
      directives. -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -36,6 +39,7 @@
       <Sources ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
       <ProjectDir ParameterType="System.String" Required="true" />
       <OutputDir ParameterType="System.String" Required="true" />
+      <CppStandard ParameterType="System.String" />
       <Classified ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
       <Generated ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
     </ParameterGroup>
@@ -75,6 +79,10 @@
 
             var options = string.Equals(source.GetMetadata("PureCpp2"), "true", StringComparison.OrdinalIgnoreCase) ? "-pure-cpp2 " : "";
             options += source.GetMetadata("AdditionalOptions");
+            if (!string.IsNullOrEmpty(CppStandard) && !options.Contains("-cpp-std"))
+            {
+                options = "-cpp-std " + CppStandard + " " + options;
+            }
 
             var item = new TaskItem(fullPath);
             item.SetMetadata("Cpp2Output", output);
@@ -93,7 +101,22 @@
   </UsingTask>
 
   <Target Name="_Cpp2Classify" Condition="'@(Cpp2Compile)' != ''">
-    <Cpp2ClassifySources Sources="@(Cpp2Compile)" ProjectDir="$(ProjectDir)" OutputDir="$(Cpp2OutputDir)">
+    <!-- LanguageStandard is item metadata, so read it from an item that takes
+         the project's ClCompile defaults -->
+    <ItemGroup>
+      <ClCompile Include="_Cpp2StandardProbe" />
+      <_Cpp2StandardProbe Include="@(ClCompile)" Condition="'%(Identity)' == '_Cpp2StandardProbe'" />
+      <ClCompile Remove="_Cpp2StandardProbe" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_Cpp2LanguageStandard>@(_Cpp2StandardProbe->'%(LanguageStandard)')</_Cpp2LanguageStandard>
+      <_Cpp2CppStd Condition="'$(_Cpp2LanguageStandard)' == 'stdcpp20'">20</_Cpp2CppStd>
+      <_Cpp2CppStd Condition="'$(_Cpp2LanguageStandard)' == 'stdcpp23' or '$(_Cpp2LanguageStandard)' == 'stdcpp23preview' or '$(_Cpp2LanguageStandard)' == 'stdcpplatest'">23</_Cpp2CppStd>
+      <!-- Upstream cppfront has no -cpp-std; its cpp2util.h doesn't know the macro it defines -->
+      <_Cpp2CppStd Condition="!Exists('$(Cpp2IncludeDir)\cpp2util.h')"></_Cpp2CppStd>
+      <_Cpp2CppStd Condition="'$(_Cpp2CppStd)' != '' and !$([System.IO.File]::ReadAllText('$(Cpp2IncludeDir)\cpp2util.h').Contains('CPP2_TARGET_STD'))"></_Cpp2CppStd>
+    </PropertyGroup>
+    <Cpp2ClassifySources Sources="@(Cpp2Compile)" ProjectDir="$(ProjectDir)" OutputDir="$(Cpp2OutputDir)" CppStandard="$(_Cpp2CppStd)">
       <Output TaskParameter="Classified" ItemName="_Cpp2Source" />
       <Output TaskParameter="Generated" ItemName="_Cpp2Generated" />
     </Cpp2ClassifySources>
@@ -103,7 +126,7 @@
   <Target Name="_Cpp2RunCppfront"
           DependsOnTargets="_Cpp2Classify"
           Condition="'@(Cpp2Compile)' != '' and '$(DesignTimeBuild)' != 'true'"
-          Inputs="@(_Cpp2Source);$(Cpp2CppfrontPath)"
+          Inputs="@(_Cpp2Source);$(Cpp2CppfrontPath);$(MSBuildProjectFullPath)"
           Outputs="%(_Cpp2Source.Cpp2Output)">
     <Error Condition="!Exists('$(Cpp2CppfrontPath)')"
            Text="cppfront wasn't found at $(Cpp2CppfrontPath). Set Cpp2CppfrontPath in the project, or keep a cppfront folder beside Cpp2.props." />

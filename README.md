@@ -44,7 +44,8 @@ become `.h` files beside them. CMake 3.28 or later.
 A target whose `CXX_STANDARD` is 20, 23 or 26 (set before the call, as
 `CMAKE_CXX_STANDARD` does) passes it to cppfront as `-cpp-std`, so compiling the
 generated code as an older standard is an error that says so. Only the fork's
-cppfront has the option; with another, nothing is passed.
+cppfront has the option; with another, nothing is passed. The MSBuild rules
+pass it from the project's C++ language standard the same way.
 
 Configuring also writes `cpp2_sources.json` (`cpp2_sources-<config>.json` when a
 configuration is set) into the build folder, telling editor tools which cppfront

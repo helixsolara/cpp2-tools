@@ -13,8 +13,11 @@ set_property (TEST Plain PROPERTY PASS_REGULAR_EXPRESSION "Hello from Cpp2, 42")
 option (CPP2_TEST_MODULES "Test Cpp2 modules (needs a cppfront with module support)" OFF)
 if (CPP2_TEST_MODULES)
     add_library (cpp2_greeting STATIC)
+    # A standard stated by the target reaches cppfront as -cpp-std
+    set_property (TARGET cpp2_greeting PROPERTY CXX_STANDARD 23)
     cpp2_target_sources (cpp2_greeting DIRECTORY modules/greeting)
     add_executable (cpp2_modules)
+    set_property (TARGET cpp2_modules PROPERTY CXX_STANDARD 23)
     cpp2_target_sources (cpp2_modules DIRECTORY modules/app)
     target_link_libraries (cpp2_modules PRIVATE cpp2_greeting)
     add_test (NAME Modules COMMAND cpp2_modules)
@@ -39,5 +42,6 @@ add_test (NAME SourcesFile
     COMMAND "${CMAKE_COMMAND}"
         "-DSOURCES_FILE=${CMAKE_BINARY_DIR}/cpp2_sources$<$<BOOL:$<CONFIG>>:-$<CONFIG>>.json"
         -DEXPECTED_COUNT=${CPP2_EXPECTED_SOURCES}
+        -DEXPECT_CPP_STD=${CPP2_TEST_MODULES}
         -P "${CMAKE_CURRENT_SOURCE_DIR}/check_sources_file.cmake")
 set_property (TEST SourcesFile PROPERTY PASS_REGULAR_EXPRESSION "Sources file checked")

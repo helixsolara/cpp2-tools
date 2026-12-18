@@ -30,3 +30,12 @@ foreach (INDEX RANGE ${LAST})
 endforeach ()
 
 message ("Sources file checked: ${COUNT} sources")
+
+# The module targets state C++23, so their entries carry it
+if (EXPECT_CPP_STD)
+    string (REGEX MATCHALL "\"-cpp-std\", \"23\"" STANDARDS "${CONTENT}")
+    list (LENGTH STANDARDS STANDARD_COUNT)
+    if (NOT STANDARD_COUNT EQUAL 2)
+        message (FATAL_ERROR "${STANDARD_COUNT} entries with -cpp-std 23, expected 2")
+    endif ()
+endif ()

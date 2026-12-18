@@ -40,6 +40,8 @@ function (_cpp2_define_targets)
         add_executable (cpp2::cppfront IMPORTED GLOBAL)
         set_target_properties (cpp2::cppfront PROPERTIES IMPORTED_LOCATION "${CPP2_CPPFRONT_EXECUTABLE}")
         set (INCLUDE_DIR "${CPP2_CPPFRONT_INCLUDE_DIR}")
+        execute_process (COMMAND "${CPP2_CPPFRONT_EXECUTABLE}" -help OUTPUT_VARIABLE HELP ERROR_QUIET)
+        string (FIND "${HELP}" "-cpp-std" HAS_CPP_STD)
     else ()
         set (SOURCE_DIR "${CPP2_CPPFRONT_SOURCE_DIR}")
         if (NOT SOURCE_DIR)
@@ -74,6 +76,12 @@ function (_cpp2_define_targets)
         endif ()
         add_executable (cpp2::cppfront ALIAS cpp2_cppfront)
         set (INCLUDE_DIR "${SOURCE_DIR}/include")
+        file (STRINGS "${SOURCE_DIR}/source/to_cpp1.h" HELP REGEX "\"cpp-std ")
+        string (FIND "${HELP}" "cpp-std" HAS_CPP_STD)
+    endif ()
+    # Upstream cppfront has no -cpp-std; only the fork does
+    if (HAS_CPP_STD GREATER -1)
+        set_property (GLOBAL PROPERTY _CPP2_HAS_CPP_STD ON)
     endif ()
 
     add_library (cpp2_cpp2util INTERFACE)
@@ -152,6 +160,9 @@ endfunction ()
 # CXX_MODULES file set; any other .cpp2 becomes a .cpp source. A .h2 becomes a .h
 # beside the generated code, where a .cpp2's #include "x.h2" finds it.
 #
+# A target whose CXX_STANDARD is 20, 23 or 26 passes it as -cpp-std, when
+# cppfront has that option.
+#
 # cppfront writes #line directives, so compiler errors in generated code point
 # at the .cpp2 line.
 function (cpp2_target_sources TARGET_NAME)
@@ -179,6 +190,15 @@ function (cpp2_target_sources TARGET_NAME)
     set (FLAGS ${ARG_OPTIONS})
     if (ARG_PURE_CPP2)
         list (APPEND FLAGS -pure-cpp2)
+    endif ()
+
+    # The target's standard, so generated code built as an older one says so.
+    # Read now, so set CXX_STANDARD before calling; a standard given only as a
+    # compile feature (cxx_std_23) states no target
+    get_target_property (CPP_STANDARD ${TARGET_NAME} CXX_STANDARD)
+    get_property (HAS_CPP_STD GLOBAL PROPERTY _CPP2_HAS_CPP_STD)
+    if (HAS_CPP_STD AND CPP_STANDARD MATCHES "^(20|23|26)$" AND NOT "-cpp-std" IN_LIST FLAGS)
+        list (APPEND FLAGS -cpp-std ${CPP_STANDARD})
     endif ()
 
     set (MODULE_UNITS "")

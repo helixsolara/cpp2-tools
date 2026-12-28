@@ -143,8 +143,38 @@ function (_cpp2_write_sources_file)
         CONTENT "{\n  \"version\": 1,\n  \"cppfront\": \"$<TARGET_FILE:cpp2::cppfront>\",\n  \"sources\": [\n${ENTRIES}\n  ]\n}\n")
 endfunction ()
 
+option (CPP2_VERIFY "Check the proofs of the sources named in VERIFY, when Dafny is found" ON)
+set (CPP2_DAFNY "" CACHE FILEPATH "The Dafny that checks proofs; CPPFRONT_DAFNY, else PATH, when empty")
+
+# Sets OUT_VAR to the cppfront options that check proofs, or to nothing
+function (_cpp2_verify_flags OUT_VAR)
+    set (${OUT_VAR} "" PARENT_SCOPE)
+    if (NOT CPP2_VERIFY)
+        return ()
+    endif ()
+    set (DAFNY "${CPP2_DAFNY}")
+    if (NOT DAFNY AND DEFINED ENV{CPPFRONT_DAFNY})
+        file (TO_CMAKE_PATH "$ENV{CPPFRONT_DAFNY}" DAFNY)
+    endif ()
+    if (NOT DAFNY)
+        find_program (CPP2_DAFNY_FOUND NAMES dafny Dafny)
+        if (CPP2_DAFNY_FOUND)
+            set (DAFNY "${CPP2_DAFNY_FOUND}")
+        endif ()
+    endif ()
+    if (NOT DAFNY)
+        get_property (SAID GLOBAL PROPERTY _CPP2_SAID_NO_DAFNY)
+        if (NOT SAID)
+            message (STATUS "Cpp2: no Dafny, so proofs are not checked")
+            set_property (GLOBAL PROPERTY _CPP2_SAID_NO_DAFNY ON)
+        endif ()
+        return ()
+    endif ()
+    set (${OUT_VAR} -verify -dafny "${DAFNY}" PARENT_SCOPE)
+endfunction ()
+
 # cpp2_target_sources (<target> [PURE_CPP2] [DIRECTORY <dir>] [SOURCES <file>...]
-#                      [OPTIONS <cppfront option>...])
+#                      [OPTIONS <cppfront option>...] [VERIFY <file>...])
 #
 # Transpiles Cpp2 sources with cppfront and adds the generated code to <target>.
 #
@@ -154,6 +184,12 @@ endfunction ()
 #              <binary dir>/cpp2/<target>, so same-named files don't collide
 #   PURE_CPP2  passes -pure-cpp2: Cpp2 only, with import std
 #   OPTIONS    further cppfront options, such as -fno-exceptions
+#   VERIFY     the sources whose proofs the build checks ('cppfront -verify',
+#              only the fork's), with the Dafny named by CPP2_DAFNY or the
+#              CPPFRONT_DAFNY environment variable, else found on PATH. A proof
+#              that fails stops the build. Without Dafny, or with
+#              CPP2_VERIFY off, they are built unverified, and configuring
+#              says so
 #
 # A .cpp2 whose module declaration makes it a module interface unit or partition
 # ("export module m;" or "module m:part;") becomes a .ixx in the target's public
@@ -166,7 +202,7 @@ endfunction ()
 # cppfront writes #line directives, so compiler errors in generated code point
 # at the .cpp2 line.
 function (cpp2_target_sources TARGET_NAME)
-    cmake_parse_arguments (PARSE_ARGV 1 ARG "PURE_CPP2" "DIRECTORY" "SOURCES;OPTIONS")
+    cmake_parse_arguments (PARSE_ARGV 1 ARG "PURE_CPP2" "DIRECTORY" "SOURCES;OPTIONS;VERIFY")
     if (ARG_UNPARSED_ARGUMENTS)
         message (FATAL_ERROR "cpp2_target_sources: unknown arguments ${ARG_UNPARSED_ARGUMENTS}")
     endif ()
@@ -201,6 +237,19 @@ function (cpp2_target_sources TARGET_NAME)
         list (APPEND FLAGS -cpp-std ${CPP_STANDARD})
     endif ()
 
+    set (VERIFIED "")
+    foreach (SOURCE IN LISTS ARG_VERIFY)
+        cmake_path (ABSOLUTE_PATH SOURCE BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE OUTPUT_VARIABLE SOURCE)
+        if (NOT SOURCE IN_LIST INPUTS)
+            message (FATAL_ERROR "cpp2_target_sources: ${SOURCE} is to be verified but isn't one of the sources")
+        endif ()
+        list (APPEND VERIFIED "${SOURCE}")
+    endforeach ()
+    set (VERIFY_FLAGS "")
+    if (VERIFIED)
+        _cpp2_verify_flags (VERIFY_FLAGS)
+    endif ()
+
     set (MODULE_UNITS "")
     set (OTHER_UNITS "")
     foreach (INPUT IN LISTS INPUTS)
@@ -232,9 +281,13 @@ function (cpp2_target_sources TARGET_NAME)
         # folder, so it runs in the build tree
         cmake_path (GET OUTPUT PARENT_PATH OUTPUT_DIR)
         file (MAKE_DIRECTORY "${OUTPUT_DIR}")
+        set (PROOF_FLAGS "")
+        if (INPUT IN_LIST VERIFIED)
+            set (PROOF_FLAGS ${VERIFY_FLAGS})
+        endif ()
         add_custom_command (
             OUTPUT "${OUTPUT}"
-            COMMAND "$<TARGET_FILE:cpp2::cppfront>" ${FLAGS} "${INPUT}" -output "${OUTPUT}"
+            COMMAND "$<TARGET_FILE:cpp2::cppfront>" ${FLAGS} ${PROOF_FLAGS} "${INPUT}" -output "${OUTPUT}"
             WORKING_DIRECTORY "${OUTPUT_DIR}"
             DEPENDS "${INPUT}" "$<TARGET_FILE:cpp2::cppfront>"
             COMMENT "Transpiling ${RELATIVE_INPUT}"

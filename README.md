@@ -34,7 +34,9 @@ cppfront comes from `CPP2_CPPFRONT_EXECUTABLE` (prebuilt, with
 in the project), else it is fetched from `CPP2_CPPFRONT_GIT_REPOSITORY` at
 `CPP2_CPPFRONT_GIT_TAG` (upstream, `v0.8.1`).
 
-`cpp2_target_sources (<target> [PURE_CPP2] [DIRECTORY <dir>] [SOURCES <files>...] [OPTIONS <cppfront options>...])`
+`cpp2_target_sources (<target> [PURE_CPP2] [DIRECTORY <dir>] [SOURCES <files>...] [OPTIONS <cppfront options>...] [VERIFY <files>...])`
+
+`VERIFY` names the sources whose proofs the build checks with `cppfront -verify` (the helixsolara fork) and [Dafny](https://dafny.org) 4.11.0, found through `CPP2_DAFNY`, the `CPPFRONT_DAFNY` environment variable or `PATH`. A failed proof stops the build. Without Dafny, or with `-DCPP2_VERIFY=OFF`, they are built without checking.
 transpiles the given files, or every `.cpp2` and `.h2` under `DIRECTORY` (the
 calling folder by default). A `.cpp2` that starts a module interface or partition
 (`export module m;`, `module m:part;`) becomes a `.ixx` in the target's
